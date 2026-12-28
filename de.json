@@ -1,1 +1,0 @@
-{"config":{"step":{"user":{"title":"Aiways U5 auswählen","description":"Alte Timer-Automation zuerst ausschalten. Der neue Wochenplan startet deaktiviert.","data":{"prefix":"ADC-Fahrzeug"}}},"abort":{"already_configured":"Dieses Fahrzeug ist bereits eingerichtet.","no_vehicle":"Keine passenden ADC-Sensoren gefunden. Kopplung und Entitätsnamen prüfen."}}}
