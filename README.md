@@ -1,65 +1,191 @@
 # Aiways U5 Klima & Dashboard
 
-Inoffizielle Home-Assistant-Erweiterung für bereits gekoppelte Fahrzeuge mit der Integration ADC. Beta 2 auf Basis der Dashboardkarte 5.9.4 und des Klimatimers V3. Die Karte zeigt Fahrzeug, Reifendruck, Türen, Fenster, Klima und weitere Messwerte. Für den Wochenplan läuft pro Fahrzeug ein eigener Zeitgeber in Home Assistant.
+[Deutsch](#deutsch) · [English](#english) · [Beta 2](https://github.com/dvbhannes/Aiways-U5-Klima-Dashboard/releases/tag/v1.0.0-beta.2) · [Issues](https://github.com/dvbhannes/Aiways-U5-Klima-Dashboard/issues)
 
-## Voraussetzungen
+## Deutsch
 
-- Home Assistant mit funktionierender ADC-Anbindung (Domain `adc`). Die Kopplung, Authentifizierung und Kommunikation mit dem Fahrzeug bleiben bei ADC.
-- Gemeinsamer Präfix für die registrierten ADC-Sensoren `sensor.<prefix>_vehicle_status`, `sensor.<prefix>_precon_status` und `sensor.<prefix>_precon_result`. Alle drei müssen zum selben ADC-Konfigurationseintrag gehören. Für einen zweiten U5 ist ein eigener ADC-Eintrag erforderlich.
-- Für die Fernsteuerung müssen die passenden ADC-Aktionen vorhanden sein. Der Timer erwartet `adc.status` und `adc.precon_start` mit config_entry_id und einer Rückgabe mit id. Zum Speichern des Wochenplans sind Administratorrechte erforderlich.
+Diese inoffizielle Erweiterung für Home Assistant zeigt den Zustand Deines Aiways U5 und steuert die Vorklimatisierung. **Die ADC-Integration der Aiways Drivers Community muss bereits installiert und mit dem Fahrzeug gekoppelt sein.** ADC übernimmt die Kommunikation mit dem Auto.
 
-## Manuelle Installation
+| Ansicht | Funktionen |
+| --- | --- |
+| Fahrzeug | Ladestand, Reichweite, Kilometerstand, Standort, Innenraumtemperatur, 12-V-Spannung und letzte Meldung |
+| Details | Reifendruck, Verriegelung, Türen, Motorhaube, Heckklappe, Fenster und Schiebedach |
+| Klima | Temperatur, Laufzeit, Sitzheizung, Start und Stopp sowie Wochenplan |
+| Mehr | Fahrzeugfarbe, Batteriedaten und 12-V-Push-Benachrichtigungen |
 
-1. Backup erstellen. Bei Umstieg von V3 zuerst den alten Wochenplan ausschalten, speichern und die bisherige Klimatimer-Automation deaktivieren. Die alten Zeiten bei Bedarf notieren.
-2. Den kompletten Ordner `custom_components/u5_climate` nach `/config/custom_components/u5_climate` kopieren. Der File editor kann den Konfigurationsordner als `/homeassistant` anzeigen. Die manifest.json liegt direkt in u5_climate.
-3. Home Assistant neu starten. Unter Einstellungen → Geräte & Dienste → Integration hinzufügen nach „Aiways U5 Klima & Dashboard“ suchen und das Fahrzeug auswählen.
-4. Unter Einstellungen → Dashboards → Ressourcen das JavaScript-Modul `/u5_climate/card.js?v=1.0.0-beta.2` einmal hinzufügen. Browser neu laden.
-5. Manuelle Karte hinzufügen. Im Beispiel ist der Sensorname sensor.aiways_u5_demo_vehicle_status. Den Präfix entsprechend ersetzen.
+### Installation
 
-```yaml
-type: custom:u5-climate-card
-prefix: aiways_u5_demo
-color: aubergine
-controls: false
-```
+Erstelle vor dem Test ein Backup. Wenn Du von der Karte V5.9.4 mit Timer V3 wechselst, notiere die bisherigen Zeiten. Schalte den alten Timer aus, speichere und deaktiviere seine Automation. Die neue Integration startet mit ausgeschaltetem Wochenplan und übernimmt keine YAML-Zeiten.
 
-Zuerst die Werte prüfen. Für echte Fahrzeugbefehle bewusst `controls: true` setzen. Die alte Karte kann während des Tests installiert bleiben. Beide Timer dürfen nicht gleichzeitig aktiv sein.
+**Über Marketplace oder HACS**
 
-## Klimatimer
+1. Öffne **Benutzerdefinierte Repositorys** und füge diese Adresse hinzu.
 
-Klima → Timer öffnen. Wochentage, Ortszeiten, Temperatur, Dauer, Sitz und Stufe wählen. Timer aktivieren und speichern. Es gibt eine Startzeit je Tag und gemeinsame Klimaeinstellungen. Der Plan ist bei der Einrichtung aus und wird im Integrationseintrag gespeichert. Alte YAML-Pläne werden nicht automatisch übernommen.
+   ```text
+   https://github.com/dvbhannes/Aiways-U5-Klima-Dashboard
+   ```
 
-30 Sekunden vorher erfolgt eine Statusabfrage. Zur Startminute muss der ADC-Klimastatus „bereit“ sein. Die gewählte Sitzheizung wird tatsächlich eingeschaltet. Wegen der erprobten Fahrzeugkonfiguration benötigt jeder Start mindestens einen Sitz und Stufe 1–3. Keine automatische Wiederholung, kein Nachholen bei Ausfall. Ein anderer Zeitpunkt am selben Tag ist möglich. Der Sensor „U5 Timer …“ zeigt das letzte Ergebnis. „Start bestätigt“ ist eine historische Meldung, den aktuellen Zustand liefert precon_status. Eine fehlende Bestätigung schließt einen laufenden Vorgang nicht aus.
+2. Wähle **Integration** und suche nach **Aiways U5 Klima & Dashboard**.
+3. Installiere die Erweiterung und starte Home Assistant neu.
 
-**Ausschalten** Im Timer den Hauptschalter ausschalten und speichern. Die Karte zu entfernen oder controls auf false zu setzen stoppt den gespeicherten Plan nicht. Ein bereits laufender Vorgang muss separat beendet werden. Die Bedienoption controls ersetzt keine Berechtigungen.
+**Manuell** kannst Du stattdessen den Quellcode der oben verlinkten Beta entpacken. Kopiere den Ordner `custom_components/u5_climate` nach `/config/custom_components/u5_climate` und starte Home Assistant neu. Im File editor kann das Konfigurationsverzeichnis `/homeassistant` heißen.
 
-## Bilder
+### Fahrzeug und Testdashboard einrichten
 
-Die Karte enthält eigene schematische Grafiken. Optional acht eigene WebP-Dateien in `/config/www/u5-bilder/` ablegen und `local_images: true` zur Karte hinzufügen. Dateinamen bestehen aus aubergine, teal, black oder white und der Endung -0.webp für die Frontansicht oder -1.webp für die Draufsicht. Nur zur Veröffentlichung geeignete Bilder unter www ablegen.
+1. Öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen**. Wähle **Aiways U5 Klima & Dashboard** und anschließend Dein ADC-Fahrzeug.
+2. Füge unter **Einstellungen → Dashboards → ⋮ → Ressourcen** einmalig dieses **JavaScript-Modul** hinzu. Lade die Seite anschließend neu.
 
-## Diagnose und Rückkehr
+   ```text
+   /u5_climate/card.js?v=1.0.0-beta.2
+   ```
 
-- Kein Fahrzeug gefunden → Zuordnung und Originalnamen der drei ADC-Sensoren prüfen.
-- Karte fehlt → Moduladresse, Großschreibung und Browsercache prüfen.
-- Start abgelehnt → Timer-Sensor und Attribute von precon_result prüfen. Keine Wiederholung bei Authentifizierungsfehlern erzwingen.
-- Rückkehr zu V3 → neuen Plan deaktivieren und speichern, U5-Klima-Eintrag entfernen, neue Ressource und Karte entfernen, dann erst den alten Timer wieder aktivieren. ADC installiert lassen.
+3. Erstelle unter **Dashboards** ein leeres Dashboard namens **Aiways U5 Test**. Öffne es und wähle **Bearbeiten → Karte hinzufügen → Manuell**.
+4. Füge den folgenden Code ein. Ersetze `aiways_u5_demo` durch den Teil Deiner Entitäts-ID zwischen `sensor.` und `_vehicle_status`.
 
-## Entwicklung
+   ```yaml
+   type: custom:u5-climate-card
+   prefix: aiways_u5_demo
+   color: aubergine
+   controls: false
+   local_images: false
+   ```
 
-Python 3 und Node.js. Kein Build-Schritt. Tests mit simulierten Zuständen, kein Zugriff auf ein Fahrzeug.
+5. Prüfe Fahrzeug und Messwerte. Für echte Fahrzeugbefehle ändere anschließend `controls` auf `true`. Zum Speichern von Wochenplan und Batteriewarnungen brauchst Du Administratorrechte.
+
+> **Beide Dashboards greifen auf dasselbe Fahrzeug zu.** Ein Testdashboard ist keine Simulation. Ein gespeicherter Wochenplan läuft auch bei geschlossenem Dashboard weiter. Das Entfernen der Karte oder `controls: false` schaltet ihn nicht aus.
+
+### Klimatimer
+
+Öffne **Klima → Timer**. Aktiviere die gewünschten Wochentage und wähle je eine Startzeit in der Ortszeit von Home Assistant. Temperatur (16–32 °C), Laufzeit (1–10 Minuten), Sitzauswahl und Heizstufe (1–3) gelten für alle aktiven Tage. Schalte **Timer aktivieren** ein und speichere.
+
+- Beta 2 verlangt für den manuellen und den geplanten Start mindestens einen Sitz und eine Heizstufe. Die Sitzheizung wird dabei eingeschaltet.
+- 30 Sekunden vorher fragt die Integration den Fahrzeugstatus ab. Zur Startzeit muss der ADC-Klimastatus `bereit` sein. Verpasste Starts werden nicht nachgeholt. Eine andere Uhrzeit am selben Tag ist möglich.
+- Der Sensor **U5 Timer …** zeigt das letzte Ergebnis. Den aktuellen Betrieb erkennst Du an `precon_status` mit dem Wert `laeuft`. Eine fehlende Bestätigung schließt einen laufenden Vorgang nicht aus.
+- Zum Abschalten **Timer aktivieren** ausschalten und speichern. Eine laufende Klimatisierung bei Bedarf separat über **Stopp** beenden.
+
+### 12-V-Batteriewarnung
+
+Wähle unter **Mehr → 12-V-Batteriewarnung** den passenden Empfänger `mobile_app_…` oder **Aus**. Passe die Grenzwerte an und speichere. Die erste Meldung kann sofort eintreffen.
+
+| Meldung | Standardwert |
+| --- | --- |
+| Warnung | unter 12,5 V |
+| Kritisch | unter 12,2 V |
+| Entwarnung | über 12,6 V |
+
+Die Integration prüft den letzten Messwert beim Einrichten, bei Änderungen und alle fünf Minuten. Bei schlafendem Fahrzeug kann der Wert älter sein. Der Warnzustand bleibt über Neustarts erhalten. Nach einer kritischen Meldung erfolgt die Entwarnung erst über der Erholungsgrenze. Android-Nachrichten haben hohe Priorität und können bei einem offline geschalteten Handy verloren gehen. Deaktiviere die bisherige Warn-Automation nach erfolgreichem Test, um doppelte Meldungen zu vermeiden.
+
+### Eigene Fahrzeugbilder
+
+Die Karte enthält schematische Grafiken. Für eigene Bilder lege acht WebP-Dateien in `/config/www/u5-bilder/` ab und setze `local_images: true`. Verwende für jede Farbe zwei Dateien, etwa `aubergine-0.webp` für die Frontansicht und `aubergine-1.webp` für die Draufsicht. Die vier Farbnamen sind `aubergine`, `teal`, `black` und `white`. Verwende im öffentlich erreichbaren Ordner nur dafür geeignete Bilder.
+
+### Fehler beheben und zurückwechseln
+
+- **Kein Fahrzeug** – Prüfe, ob die ADC-Sensoren mit den Endungen `_vehicle_status`, `_precon_status` und `_precon_result` denselben Präfix und denselben ADC-Eintrag haben.
+- **Karte fehlt** – Prüfe die Moduladresse und lade den Browser mit Strg + F5 neu.
+- **Start fehlgeschlagen** – Prüfe die Attribute von `precon_result`, insbesondere `reason` und `bcm_fail_text`. Die Integration erwartet `adc.status` und `adc.precon_start` mit Befehls-ID in der Startantwort.
+- **Kein Push** – Prüfe den ADC-Sensor `sensor.<prefix>_12v_voltage`, die Companion-App und die Benachrichtigungsrechte.
+- **Zurück zu V3** – Deaktiviere den neuen Plan und speichere. Entferne den neuen Integrationseintrag, die Testkarte und deren Ressource. Aktiviere erst dann die alte Automation und den alten Plan wieder. Behalte ADC installiert.
+
+[Zurück nach oben](#aiways-u5-klima--dashboard)
+
+---
+
+## English
+
+This unofficial Home Assistant integration displays vehicle data and controls preconditioning for the Aiways U5. **Install the Aiways Drivers Community integration (ADC) and pair your vehicle first.** ADC handles communication with the car. The dashboard labels are in German.
+
+| View | Features |
+| --- | --- |
+| Fahrzeug · Vehicle | Charge, range, odometer, location, cabin temperature, 12 V voltage and last update |
+| Details | Tire pressure, locks, doors, hood, tailgate, windows and sunroof |
+| Klima · Climate | Temperature, duration, heated seats, start, stop and weekly schedule |
+| Mehr · More | Vehicle color, battery data and 12 V push notifications |
+
+### Installation options
+
+Back up Home Assistant first. If you use card V5.9.4 with timer V3, record your existing times. Switch off the old timer, save and disable its automation. The new schedule starts disabled. Existing YAML schedules are not imported.
+
+**Marketplace or HACS**
+
+1. Open **Custom repositories** and add the following URL.
+
+   ```text
+   https://github.com/dvbhannes/Aiways-U5-Klima-Dashboard
+   ```
+
+2. Select **Integration** and search for **Aiways U5 Klima & Dashboard**.
+3. Install the integration and restart Home Assistant.
+
+**Manual installation** is also available. Extract the source archive from the beta release linked above. Copy the entire `custom_components/u5_climate` folder to `/config/custom_components/u5_climate` and restart Home Assistant. File editor may show the configuration directory as `/homeassistant`.
+
+### Set up your vehicle and test dashboard
+
+1. Go to **Settings → Devices & services → Add integration**. Select **Aiways U5 Klima & Dashboard** and choose your ADC vehicle.
+2. Under **Settings → Dashboards → ⋮ → Resources**, register the following **JavaScript module** once. Reload the page.
+
+   ```text
+   /u5_climate/card.js?v=1.0.0-beta.2
+   ```
+
+3. Create a blank dashboard named **Aiways U5 Test**. Open it and choose **Edit → Add card → Manual**.
+4. Paste the following YAML. Replace `aiways_u5_demo` with the part of your entity ID between `sensor.` and `_vehicle_status`.
+
+   ```yaml
+   type: custom:u5-climate-card
+   prefix: aiways_u5_demo
+   color: aubergine
+   controls: false
+   local_images: false
+   ```
+
+5. Check the vehicle and its readings. Set `controls: true` when you want to send real commands. Saving a schedule or battery alert settings requires administrator privileges.
+
+> **Both dashboards use the same car.** A test dashboard still controls real hardware. A saved schedule runs even when the dashboard is closed. Removing the card or setting `controls: false` leaves the schedule active.
+
+### Weekly climate schedule
+
+Open **Klima → Timer**. Enable the days you need and select one start time per day using Home Assistant local time. Temperature (16–32 °C), duration (1–10 minutes), seat selection and heating level (1–3) apply to all enabled days. Switch on **Timer aktivieren** and save with **Speichern**.
+
+- Beta 2 requires at least one seat and a heating level for both manual and scheduled starts. This turns on the selected seat heater.
+- The integration requests vehicle status 30 seconds before the scheduled start. The ADC climate status must be `bereit` (ready) at the scheduled time. Missed starts are skipped. You can schedule a different time on the same day.
+- The **U5 Timer …** sensor shows the last outcome. Check `precon_status` for `laeuft` (running) to see current operation. A missing confirmation does not rule out an active session.
+- To disable the schedule, turn off **Timer aktivieren** and save. Use **Stopp** separately to end an active session if needed.
+
+### 12 V battery alerts
+
+Under **Mehr → 12-V-Batteriewarnung**, choose a `mobile_app_…` recipient or **Aus** (off). Adjust the thresholds and save. You may receive an alert immediately.
+
+| Notification | Default |
+| --- | --- |
+| Warning | below 12.5 V |
+| Critical | below 12.2 V |
+| Recovery | above 12.6 V |
+
+The integration checks the latest reading at setup, on changes and every five minutes. A sleeping car may report an older value. The alert state survives restarts. After a critical alert, recovery requires a reading above the recovery threshold. High-priority Android notifications can be lost when the phone is offline. Disable any previous battery automation after testing to avoid duplicate notifications.
+
+### Custom vehicle images
+
+The card includes schematic graphics. To use your own images, place eight WebP files in `/config/www/u5-bilder/` and set `local_images: true`. Use two files per color, for example `aubergine-0.webp` for the front view and `aubergine-1.webp` for the top view. The four color names are `aubergine`, `teal`, `black` and `white`. Only use images suitable for public access in this folder.
+
+### Troubleshooting and rollback
+
+- **No vehicle found** – Check that the ADC sensors ending in `_vehicle_status`, `_precon_status` and `_precon_result` share a prefix and belong to the same ADC entry.
+- **Card missing** – Check the module URL and force a browser refresh with Ctrl + F5.
+- **Start failed** – Inspect the `precon_result` attributes, especially `reason` and `bcm_fail_text`. The integration requires `adc.status` and `adc.precon_start` with a command ID in the start response.
+- **No push notifications** – Check the ADC sensor `sensor.<prefix>_12v_voltage`, Companion App registration and notification permissions.
+- **Return to V3** – Disable and save the new schedule. Remove the new integration entry, test card and its resource. Only then re-enable the old automation and schedule. Keep ADC installed.
+
+### Tests · Python 3 & Node.js
+
+Lokale Tests mit simulierten Zuständen ohne Fahrzeugzugriff.  
+Local tests use simulated states and send no commands to the vehicle.
 
 ```sh
 python3 -m unittest discover -s tests
 node tests/gate.cjs
 node tests/week.cjs
+node tests/battery.cjs
 ```
 
-Dieses Projekt ist unabhängig von Aiways und ADC. Die Integration ist noch nicht auf einer realen Home-Assistant-Installation verifiziert. Installation über HACS ist noch nicht getestet.
-
-## 12-V-Push ab Beta 2
-
-Im Dashboard unter **Mehr → 12-V-Batteriewarnung** als Administrator einen registrierten mobile_app-Empfänger wählen oder off beibehalten. Die Liste enthält die Aktionsnamen ohne notify. Bei leerer Liste die Companion-App registrieren und ihre Benachrichtigungsrechte prüfen. Dort lassen sich Empfänger und Schwellen jederzeit ändern. Voraussetzung für Push ist der ADC-Sensor sensor.<prefix>_12v_voltage in Volt. Die bisherige separate Warn-Automation nach dem Umstieg deaktivieren, um Doppelmeldungen zu vermeiden.
-
-Warnung unter 12,5 V, kritisch unter 12,2 V, Entwarnung über 12,6 V. Alle Grenzen sind einstellbar. Der letzte gemeldete Zustand bleibt beim Neustart gespeichert. Auch nach kritischer Spannung erfolgt die Entwarnung erst über der Erholungsgrenze. Die Prüfung verwendet den zuletzt gemeldeten Sensorwert bei Einrichtung, bei Änderungen und alle fünf Minuten. Bei schlafendem Fahrzeug kann dieser älter sein. Android-Push mit hoher Priorität und TTL 0 kann bei unerreichbarem Handy verloren gehen. Eine erfolgreiche Übergabe an den Dienst bestätigt keine Zustellung.
-
-Update von Beta 1: Ordner u5_climate ersetzen, Home Assistant neu starten und die vorhandene Ressourcen-URL auf /u5_climate/card.js?v=1.0.0-beta.2 ändern. Push ist zunächst aus. Unter Mehr → 12-V-Batteriewarnung den Empfänger wählen und speichern. Wochenpläne bleiben beim Update im bestehenden Eintrag erhalten.
+[Deutsch](#deutsch) · [English](#english)
