@@ -1,1 +1,0 @@
-{"config":{"step":{"user":{"title":"Select Aiways U5","description":"Disable the previous timer first. The new schedule starts disabled.","data":{"prefix":"ADC vehicle"}}},"abort":{"already_configured":"Vehicle already configured.","no_vehicle":"No matching ADC sensors. Check pairing and entity IDs."}}}
