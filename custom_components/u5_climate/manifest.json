@@ -1,11 +1,13 @@
 {
   "domain": "u5_climate",
   "name": "Aiways U5 Klima & Dashboard",
-  "codeowners": [],
+  "codeowners": ["@dvbhannes"],
   "config_flow": true,
   "dependencies": ["http", "adc"],
+  "documentation": "https://github.com/dvbhannes/Aiways-U5-Klima-Dashboard",
   "integration_type": "service",
   "iot_class": "local_push",
+  "issue_tracker": "https://github.com/dvbhannes/Aiways-U5-Klima-Dashboard/issues",
   "requirements": [],
   "version": "1.0.0-beta.2"
 }
