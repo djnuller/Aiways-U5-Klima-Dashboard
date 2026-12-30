@@ -1,4 +1,6 @@
-const colors=['aubergine','teal','black','white'], names=['Aubergine','Türkis','Schwarz','Weiß'];
+import {format, stateLabel, strings, timerLabel} from './translations.js';
+
+const colors=['aubergine','teal','black','white'];
 const pictures=Object.fromEntries(colors.map((key,i)=>{
  const paint=['#784763','#1cc8be','#303642','#ecf2fa'][i];
  const art=body=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 230">
@@ -8,8 +10,8 @@ const pictures=Object.fromEntries(colors.map((key,i)=>{
  art('<rect x="18" y="41" width="364" height="148" rx="63" fill="url(#p)"/><rect x="92" y="47" width="235" height="136" rx="35" fill="url(#g)"/><rect x="144" y="58" width="145" height="114" rx="19" fill="#191f27" stroke="#8e949a"/><path stroke="#eafaff" stroke-width="7" d="M40 65L27 90M40 165L27 140"/><path stroke="#ff5353" stroke-width="7" d="M362 63L375 92M362 167L375 138"/>')]];
 }));
 window.customCards=window.customCards||[];
-window.customCards.push({type:'u5-climate-card',name:'Aiways U5 Klima',description:'ADC-Fahrzeug mit Wochenplan'});
-const tabs=['Fahrzeug','Details','Klima','Mehr'];
+window.customCards.push({type:'u5-climate-card',name:strings().cardName,description:strings().description});
+
 const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 class AiwaysU5 extends HTMLElement {
  static getStubConfig(hass){
@@ -38,28 +40,35 @@ class AiwaysU5 extends HTMLElement {
     this.act(button.dataset.a).catch(err=>{
       console.error('Aiways U5',err);
       const msg=this.shadowRoot.querySelector('[role=status]');
-      if(msg)msg.textContent='Ansicht konnte nicht geladen werden: '+err.message;
+      if(msg)msg.textContent=this.text.viewError+': '+err.message;
     });
   });
  }
- setConfig(c){if(!/^[a-z0-9_]+$/.test(c.prefix||''))throw Error('ADC-Präfix angeben');
+ setConfig(c){if(!/^[a-z0-9_]+$/.test(c.prefix||''))throw Error(this.text.prefixError);
  if(this._entityPrefix!==c.prefix)this.bat=null;this.cfg=c;this._entityPrefix=c.prefix;this.key='adc-u5-'+this._entityPrefix;
  this.color=c.color||'aubergine';try{this.color=localStorage.getItem(this.key)||this.color}catch{}
  if(!colors.includes(this.color))this.color='aubergine';if(this.h)this.draw()}
  disconnectedCallback(){clearInterval(this.clock);this.prev=null}
  connectedCallback(){if(this.h&&this.cfg)this.draw()}
  getCardSize(){return 15}
+ get text(){return strings(this.h)}
  set hass(h){this.h=h;if(this.cfg)this.draw()}
  _entityId(k){return this.cfg.entities?.[k]||(k==='tracker'?'device_tracker.'+this._entityPrefix:(/^(door_|hood$|trunk$|lock$|online$)/.test(k)?'binary_sensor.':'sensor.')+this._entityPrefix+'_'+k)}
  state(k){return this.h.states[this._entityId(k)]}
  val(k){const s=this.state(k);if(!s||['unknown','unavailable'].includes(s.state))return '—';
+ const raw=String(s.state),label=stateLabel(this.text,k,raw);
+ if(label!==raw)return esc(label);
  try{if(this.h.formatEntityState)return esc(this.h.formatEntityState(s))}catch{}
  return esc((s.state+' '+(s.attributes?.unit_of_measurement||'')).trim())}
- cmd(a){return ({
-  refresh:['status',{},'Fahrzeugstatus abrufen'],
-  flash:['body_command',{command:'flash'},'Lichtsignal auslösen'],
-  start:['precon_start',{temperature:this.temp,minutes:this.minutes,...(this.seat?{seat_driver:this.chosen[0],seat_passenger:this.chosen[1],seat_level:this.seat}:{})},'Klima starten · '+this.temp+' °C · '+this.minutes+' min · Sitzheizung '+(this.seat?['Fahrer','Beifahrer'].filter((_,i)=>this.chosen[i]).join(' und ')+' Stufe '+this.seat:'aus')],
-  stop:['precon_stop',{},'Klimatisierung beenden'],
+ cmd(a){
+  const t=this.text;
+  const seat=t.seats[Number(this.chosen[0])+2*Number(this.chosen[1])];
+  const heat=this.seat?format(t.heatSetting,{seat,level:this.seat}):t.seatHeat+' · '+t.off;
+  return ({
+  refresh:['status',{},t.refreshCommand],
+  flash:['body_command',{command:'flash'},t.flashCommand],
+  start:['precon_start',{temperature:this.temp,minutes:this.minutes,...(this.seat?{seat_driver:this.chosen[0],seat_passenger:this.chosen[1],seat_level:this.seat}:{})},t.startClimate+' · '+this.temp+' °C · '+this.minutes+' min · '+heat],
+  stop:['precon_stop',{},t.stopClimate],
 
  })[a]}
  ready(){return ['bereit','Bereit'].includes(this.state('precon_status')?.state)}
@@ -74,38 +83,40 @@ class AiwaysU5 extends HTMLElement {
   this.tab=4;this.note='';this.draw()
  }
  timerPage(){
-  const p=this.plan,days=['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
+  const p=this.plan,t=this.text;
   const check=(i,label)=>'<input aria-label="'+label+'" type="checkbox" data-index="'+i+'" '+(Number(String(p[i])[0])?'checked':'')+'>';
   const select=(i,name,opts)=>'<label>'+name+'<select data-index="'+i+'">'+opts.map(([n,v])=>'<option value="'+n+'" '+(n===p[i]?'selected':'')+'>'+v+'</option>').join('')+'</select></label>';
   const list=(a,b,u)=>Array.from({length:b-a+1},(_,i)=>[a+i,(a+i)+u]);
   const missing=this.planRaw()==null||this.planRaw()==='unavailable';
-  return '<section class="week"><div class="master">Timer aktivieren'+check(0,'Timer aktivieren')+'</div><small>Ortszeit · '+esc(this.timerSensor()?.state||'—')+'</small>'+
-   days.map((d,i)=>'<div class="day"><span>'+d+'</span><input aria-label="'+d+' Startzeit" type="time" required step="60" data-index="'+(i+5)+'" value="'+p[i+5].slice(1)+'">'+check(i+5,d+' aktiv')+'</div>').join('')+
-   '<div class="settings">'+select(1,'Temperatur',list(16,32,' °C'))+select(2,'Laufzeit',list(1,10,' min'))+select(4,'Sitzheizung',[[0,'Aus'],[1,'Fahrer'],[2,'Beifahrer'],[3,'Beide']])+select(3,'Heizstufe',[[0,'Aus'],...list(1,3,'')])+'</div>'+
-   '<small>'+(missing?'U5-Integration oder Timer-Sensor fehlt.':this.cfg.controls!==true?'Fernsteuerung aus. Ein bestehender Plan läuft weiter, bis du ihn hier deaktivierst.':'Start nur bei „Bereit“ mit Sitz und Heizstufe 1–3. Bitte speichern.')+'</small>'+
-   '<div class="grid"><button data-a="tab:2">Zurück</button><button class="active" data-a="saveplan" '+(missing||this.saving?'disabled':'')+'>Speichern</button></div></section>'
+  return '<section class="week"><div class="master">'+t.enable+check(0,t.enable)+'</div><small>'+t.localTime+' · '+esc(timerLabel(t,this.timerSensor()?.state||'—'))+'</small>'+
+   t.days.map((d,i)=>'<div class="day"><span>'+d+'</span><input aria-label="'+d+' '+t.startTime+'" type="time" required step="60" data-index="'+(i+5)+'" value="'+p[i+5].slice(1)+'">'+check(i+5,d+' '+t.enabled)+'</div>').join('')+
+   '<div class="settings">'+select(1,t.temperature,list(16,32,' °C'))+select(2,t.duration,list(1,10,' min'))+select(4,t.seatHeat,t.seats.map((name,i)=>[i,name]))+select(3,t.level,[[0,t.off],...list(1,3,'')])+'</div>'+
+   '<small>'+(missing?t.missing:this.cfg.controls!==true?t.disabledPlan:t.planHint)+'</small>'+
+   '<div class="grid"><button data-a="tab:2">'+t.back+'</button><button class="active" data-a="saveplan" '+(missing||this.saving?'disabled':'')+'>'+t.save+'</button></div></section>'
  }
  async savePlan(){
+  const t=this.text;
   if(this.saving)return;
   if(!this.planRaw())return;
-  if(this.timerRaw!==this.planRaw()){this.note='Plan wurde extern geändert. Bitte Timer neu öffnen.';this.draw();return}
+  if(this.timerRaw!==this.planRaw()){this.note=t.planChanged;this.draw();return}
   const p=this.plan.slice();
   if(p[0]&&(![1,2,3].includes(p[3])||![1,2,3].includes(p[4]))){
-   this.note='Bitte Sitz und Heizstufe 1–3 auswählen.';this.draw();return
+   this.note=t.chooseSeat;this.draw();return
   }
   if(p[0]&&(!p.slice(5).some(d=>d.startsWith('1'))||this.cfg.controls!==true)){
-   this.note='Zum Aktivieren Fernsteuerung und mindestens einen Tag einschalten.';this.draw();return
+   this.note=t.enableHint;this.draw();return
   }
-  if(!window.confirm(p[0]?'Sitzheizung '+['','Fahrer','Beifahrer','Beide'][p[4]]+' Stufe '+p[3]+' · Zeitplan für deinen U5 aktivieren? Er startet auch bei geschlossenem Dashboard ohne weitere Bestätigung.':'Zeitplan ausgeschaltet speichern?'))return;
+  if(!window.confirm(p[0]?format(t.enableConfirm,{seat:t.seats[p[4]],level:p[3]}):t.disableConfirm))return;
   this.saving=true;
   const value=JSON.stringify(p);
   try{
    await this.h.callService('u5_climate','save_plan',{prefix:this._entityPrefix,plan:p,previous:JSON.parse(this.timerRaw)});
-   this.timerRaw=value;this.note=p[0]?'Wochenplan gespeichert · aktiv':'Wochenplan gespeichert · aus'
-  }catch(e){this.note='Speichern fehlgeschlagen: '+(e.message||e)}
+   this.timerRaw=value;this.note=p[0]?t.savedActive:t.savedOff
+  }catch(e){this.note=t.saveFailed+': '+(e.message||e)}
   finally{this.saving=false;this.draw()}
  }
  async act(a){
+  const t=this.text;
   if(a==='battery'){this.bat={...this.timerSensor()?.attributes?.battery};this.note='';this.draw();return}
   if(a==='cancelBattery'){this.bat=null;this.note='';this.draw();return}
   if(a==='saveBattery'){
@@ -113,20 +124,20 @@ class AiwaysU5 extends HTMLElement {
     const d={...this.bat};
     for(const k of ['critical','warning','recovery'])d[k]=Number(String(d[k]).replace(',','.'));
     if(!(0<d.critical && d.critical<d.warning && d.warning<d.recovery && d.recovery<=20)){
-      this.note='Bitte prüfen · Kritisch < Warnung < Entwarnung (max. 20 V)';this.draw();return
+      this.note=t.thresholdError;this.draw();return
     }
     this.batBusy=true;
     try{
       await this.h.callService('u5_climate','save_battery',{prefix:this._entityPrefix,...d});
-      this.bat=null;this.note='Batteriewarnung gespeichert';
-    }catch(e){this.note='Speichern fehlgeschlagen · '+(e.message||e)}
+      this.bat=null;this.note=t.batterySaved;
+    }catch(e){this.note=t.saveFailed+' · '+(e.message||e)}
     finally{this.batBusy=false;this.draw()}return
   }
   if(a==='timer'){this.openTimer();return}
   if(a==='saveplan'){await this.savePlan();return}
   const [op,n]=a.split(':');
   if(op==='tab'){this.bat=null;this.tab=+n;this.note=''}
-  else if(op==='paint'){this.color=colors[+n];try{localStorage.setItem(this.key,this.color)}catch{this.note='Speicherung im Browser nicht möglich.'}}
+  else if(op==='paint'){this.color=colors[+n];try{localStorage.setItem(this.key,this.color)}catch{this.note=t.storageError}}
   else if(op==='info'){this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:this._entityId(n)},bubbles:true,composed:true}));return}
   else if(op==='temp')this.temp=Math.min(32,Math.max(16,this.temp+Number(n)));
   else if(op==='minutes')this.minutes=+n;
@@ -137,21 +148,21 @@ class AiwaysU5 extends HTMLElement {
    if(!this.allowed(a)){this.draw();return}
    const entry=this.timerSensor()?.attributes?.adc_entry;
    const source=this.h.entities?.['sensor.'+this._entityPrefix+'_precon_status']?.config_entry_id;
-   if(!entry||(source&&entry!==source)){this.note='ADC-Zuordnung prüfen';this.draw();return}
+   if(!entry||(source&&entry!==source)){this.note=t.checkAdc;this.draw();return}
    if(entry)data.config_entry_id=entry;
-   this.busy=true;this.note='Anfrage läuft …';this.draw();
+   this.busy=true;this.note=t.sending;this.draw();
    try{
     if(a==='start'||a==='stop'){
      const time=Date.now();
      const reply=await this.h.callWS({type:'call_service',domain:'adc',service,service_data:data,return_response:true});
      this.request={time,id:reply?.response?.id,action:a,minutes:data.minutes};
-     this.note=this.request.id?'':'Keine Befehls-ID erhalten';
+     this.note=this.request.id?'':t.missingId;
     }else{
      await this.h.callService('adc',service,data);
-     this.note='Anfrage gesendet. Ausführung am Fahrzeug noch nicht bestätigt.';
+     this.note=t.sent;
     }
    }
-   catch(e){this.note='Fehler: '+(e.message||String(e))}
+   catch(e){this.note=t.error+': '+(e.message||String(e))}
    finally{this.busy=false}
   }
   this.draw()
@@ -163,32 +174,32 @@ class AiwaysU5 extends HTMLElement {
   const age=p?now-p.time:Infinity;
   const result=match?r.state:null;
   if(match&&['accepted','refused','failed','done'].includes(result))p.answered=true;
-  const line=(text,color,spin=false)=>({text,color,spin});
+  const line=(text,color,spin=false,showsRunning=false)=>({text,color,spin,showsRunning});
   const red='#ff8989',green='#50e2ad',yellow='#ffce86',blue='#89c6ff';
   const reason=at.reason?' · '+at.reason:'';
-  const op=p?.action==='stop'?'Stopp':'Start';
+  const t=this.text,params={action:p?.action==='stop'?t.stop:t.start};
   if(match&&age<900000){
-   if(['failed','refused'].includes(result))return line(op+(result==='failed'?' fehlgeschlagen':' abgelehnt')+reason+(running?' · Klima läuft':''),red,running);
-   if(result==='done')return line((at.reason==='time_up'?'Laufzeit beendet':op+' abgeschlossen')+(Number(at.ran_s)>0?' · '+Number(at.ran_s)+' s':'')+(running?' · Status noch aktiv':''),blue);
+   if(['failed','refused'].includes(result))return line(format(t[result],params)+reason+(running?' · '+t.running:''),red,running);
+   if(result==='done')return line((at.reason==='time_up'?t.timeUp:format(t.done,params))+(Number(at.ran_s)>0?' · '+Number(at.ran_s)+' s':'')+(running?' · '+t.stillActive:''),blue);
   }
   if(p&&age<900000&&!p.answered&&(!running||p.action==='stop')){
-   if(age>=30000||String(match&&at.reason).includes('no answer'))return line(op+' · Keine passende Antwort nach 30 s',red);
-   return line(op+' gesendet · Warte auf Fahrzeug',yellow);
+   if(age>=30000||String(match&&at.reason).includes('no answer'))return line(format(t.noAnswer,params),red);
+   return line(format(t.waiting,params),yellow);
   }
   if(running){
-   if(p?.action==='stop'&&result==='accepted')return line('Stopp angenommen · Klima noch aktiv',yellow,true);
+   if(p?.action==='stop'&&result==='accepted')return line(t.stopping,yellow,true);
    const start=Date.parse(st?.attributes?.since);
    const accepted=Number(at.ts_ms);
    const base=Number.isFinite(start)?start:accepted;
    if(match&&result==='accepted'&&p.action==='start'&&at.cmd==='precon.start'&&base>=p.time-30000&&base<=now+2000){
     const sec=Math.min(p.minutes*60,Math.ceil((base+p.minutes*60000-now)/1000));
-    if(sec>0)return line('Klima läuft · Restzeit ca. '+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'),green,true);
+    if(sec>0)return line(format(t.remaining,{time:Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')}),green,true,true);
    }
-   return line('Klimatisierung läuft',green,true);
+   return line(t.running,green,true,true);
   }
-  if(match&&result==='accepted'&&age<900000)return line(op+' angenommen · Warte auf Status',yellow);
+  if(match&&result==='accepted'&&age<900000)return line(format(t.accepted,params),yellow);
   if(this.tab===2&&at.cmd==='precon.start'&&r.state==='done'&&at.reason==='time_up')
-   return line('Letzter Lauf beendet'+(Number(at.ran_s)>0?' · '+Number(at.ran_s)+' s':''),blue);
+   return line(t.lastRun+(Number(at.ran_s)>0?' · '+Number(at.ran_s)+' s':''),blue);
   return line('',green);
  }
  paintFeedback(){
@@ -196,13 +207,14 @@ class AiwaysU5 extends HTMLElement {
   if(!el?.style)return;
   const f=this.feedback();
   const duplicate=this.shadowRoot.querySelector('#climateDuplicate');
-  if(duplicate) duplicate.hidden=/^(Klimatisierung|Klima) läuft/.test(f.text);
+  if(duplicate) duplicate.hidden=f.showsRunning;
   el.hidden=!f.text;
   el.style.color=f.color;
   el.querySelector('span').textContent=f.text;
   el.querySelector('ha-icon').style.display=f.spin?'inline-block':'none';
  }
  draw(){
+ const t=this.text,tabs=t.tabs;
  const b=(a,l,on=false,disabled=false)=>'<button type="button" data-a="'+a+'" class="'+(on?'active':'')+'" '+(disabled?'disabled':'')+'>'+l+'</button>';
  const action=(a,l)=>b(a,l,false,!this.allowed(a));
  const voltage=String(this.state('12v_voltage')?.state??'').trim().replace(',','.');
@@ -211,15 +223,14 @@ class AiwaysU5 extends HTMLElement {
  const img=(i=0)=>'<img alt="Aiways U5" data-img="'+i+'">';
  const pic=this.cfg.local_images===true?[0,1].map(i=>'/local/u5-bilder/'+this.color+'-'+i+'.webp'):pictures[this.color];
  const v=k=>this.val(k);
- const warn=this.cfg.controls===true?'Befehle benötigen die Freigabe des Fahrzeugs.':'Nur Anzeige · Fernsteuerung deaktiviert';
- const options=(key,values)=>'<div class="grid">'+values.map(x=>b(key+':'+x,x||'Aus',this[key]===x)).join('')+'</div>';
+ const warn=this.cfg.controls===true?t.permission:t.readOnly;
  let page='';
  if(this.tab===0){
  const raw=Number(this.state('hv_soc')?.state),pct=Number.isFinite(raw)?Math.min(100,Math.max(0,raw)):0;
- page='<div class="hero" style="--pct:'+pct+'%">'+img()+'<div class="stats"><div>'+v('hv_soc')+'<small>Ladestand</small></div><div>'+v('range')+'<small>Reichweite</small></div></div><div class="odo">'+v('odometer')+'<small>Kilometerstand</small></div></div>'+
- '<div class="grid">'+action('flash','Licht')+b('tab:1','Türen')+b('tab:2','Klima')+'</div><div class="list">'+row('tracker','Standort')+row('cabin_temp','Innenraum')+row('12v_voltage','12-V-Spannung')+row('last_update','Letzte Meldung')+'</div>'+action('refresh','Status abrufen')+'<small>'+warn+'</small>';
+ page='<div class="hero" style="--pct:'+pct+'%">'+img()+'<div class="stats"><div>'+v('hv_soc')+'<small>'+t.charge+'</small></div><div>'+v('range')+'<small>'+t.range+'</small></div></div><div class="odo">'+v('odometer')+'<small>'+t.odometer+'</small></div></div>'+
+ '<div class="grid">'+action('flash',t.light)+b('tab:1',t.doors)+b('tab:2',t.tabs[2])+'</div><div class="list">'+row('tracker',t.location)+row('cabin_temp',t.inside)+row('12v_voltage',t.voltage)+row('last_update',t.lastUpdate)+'</div>'+action('refresh',t.refresh)+'<small>'+warn+'</small>';
  }else if(this.tab===1){
- const wheels=['fl','fr','rl','rr'],labels=['Vorn links','Vorn rechts','Hinten links','Hinten rechts'];
+ const wheels=['fl','fr','rl','rr'],labels=t.positions;
  const number=k=>{
   const raw=String(this.state(k)?.state??'').trim().replace(',','.');
   return raw===''?NaN:Number(raw);
@@ -237,7 +248,7 @@ class AiwaysU5 extends HTMLElement {
   const tone=x===0?'good':x>0&&x<=(pct?100:1)?'bad':'neutral';
   return b('info:'+k,'<span>'+label+'</span><strong class="status '+tone+'">'+v(k)+'</strong>',false,!this.state(k));
  };
- page='<div class="tires">'+img(1)+wheels.map(tire).join('')+'</div><div class="list">'+status('lock','Verriegelung')+wheels.map((w,i)=>status('door_'+w,'Tür · '+labels[i])).join('')+status('hood','Motorhaube')+status('trunk','Heckklappe')+wheels.map((w,i)=>status('window_'+w,'Fenster · '+labels[i])).join('')+status('sunroof','Schiebedach')+'</div>';
+ page='<div class="tires">'+img(1)+wheels.map(tire).join('')+'</div><div class="list">'+status('lock',t.lock)+wheels.map((w,i)=>status('door_'+w,t.door+' · '+labels[i])).join('')+status('hood',t.hood)+status('trunk',t.trunk)+wheels.map((w,i)=>status('window_'+w,t.window+' · '+labels[i])).join('')+status('sunroof',t.sunroof)+'</div>';
  }else if(this.tab===4){page=this.timerPage();
  }else if(this.tab===2){
  page='<div id="climate"></div>';
@@ -245,17 +256,18 @@ class AiwaysU5 extends HTMLElement {
  const saved=this.timerSensor()?.attributes?.battery;
  if(this.bat&&saved){
   const d=this.bat;
+  const voltageInput=x=>typeof x==='number'?x.toLocaleString(t.locale,{maximumSignificantDigits:15}):x;
   const phones=Object.keys(this.h.services?.notify||{}).filter(x=>x.startsWith('mobile_app_')).sort();
   if(d.phone!=='off'&&!phones.includes(d.phone))phones.push(d.phone);
-  page='<section class="week"><h3>12-V-Batteriewarnung</h3><div class="settings" style="grid-template-columns:100%"><label>Push-Empfänger<select data-bat="phone">'+
-  ['off',...phones].map(x=>'<option value="'+esc(x)+'" '+(d.phone===x?'selected':'')+'>'+(x==='off'?'Aus':esc(x))+'</option>').join('')+'</select></label>'+
-  [['warning','Warnung unter'],['critical','Kritisch unter'],['recovery','Entwarnung über']].map(([k,label])=>'<label>'+label+' (V)<input style="display:block;width:100%;padding:10px;background:#1a202a;color:white;border:1px solid #48505c;border-radius:10px" inputmode="decimal" data-bat="'+k+'" value="'+esc(d[k])+'"></label>').join('')+
-  '</div><p>Beim Aktivieren wird der letzte Spannungswert geprüft. Eine Warnung kann sofort eintreffen.</p><div class="grid">'+b('cancelBattery','Abbrechen')+b('saveBattery','Speichern',true)+'</div></section>';
+  page='<section class="week"><h3>'+t.batteryAlert+'</h3><div class="settings" style="grid-template-columns:100%"><label>'+t.recipient+'<select data-bat="phone">'+
+  ['off',...phones].map(x=>'<option value="'+esc(x)+'" '+(d.phone===x?'selected':'')+'>'+(x==='off'?t.off:esc(x))+'</option>').join('')+'</select></label>'+
+  [['warning',t.warning],['critical',t.critical],['recovery',t.recovery]].map(([k,label])=>'<label>'+label+' (V)<input style="display:block;width:100%;padding:10px;background:#1a202a;color:white;border:1px solid #48505c;border-radius:10px" inputmode="decimal" data-bat="'+k+'" value="'+esc(voltageInput(d[k]))+'"></label>').join('')+
+  '</div><p>'+t.batteryHint+'</p><div class="grid">'+b('cancelBattery',t.cancel)+b('saveBattery',t.save,true)+'</div></section>';
  }else
- page=(saved?'<div class="grid" style="margin-bottom:10px">'+b('battery','12-V-Batteriewarnung · '+(saved.phone==='off'?'Aus':'Ein')+' ›')+'</div>':'')+'<small>Fahrzeugfarbe · auf diesem Gerät</small>'+img()+'<div class="grid paints">'+names.map((n,i)=>b('paint:'+i,'<i style="background:'+['#744e66','#58cece','#141519','#eee'][i]+'"></i>'+n,colors[i]===this.color)).join('')+'</div><div class="list">'+row('odometer','Kilometerstand')+row('12v_voltage','Bordnetz')+row('hv_soh','Batteriezustand')+row('hv_pack_voltage','HV-Spannung')+row('hv_pack_current','HV-Strom')+row('last_update','Letzte Meldung')+'</div><small>— bedeutet fehlende oder unbekannte Daten.</small>';
+ page=(saved?'<div class="grid" style="margin-bottom:10px">'+b('battery',t.batteryAlert+' · '+(saved.phone==='off'?t.off:t.on)+' ›')+'</div>':'')+'<small>'+t.vehicleColor+'</small>'+img()+'<div class="grid paints">'+t.colors.map((n,i)=>b('paint:'+i,'<i style="background:'+['#744e66','#58cece','#141519','#eee'][i]+'"></i>'+n,colors[i]===this.color)).join('')+'</div><div class="list">'+row('odometer',t.odometer)+row('12v_voltage',t.electrical)+row('hv_soh',t.health)+row('hv_pack_voltage',t.packVoltage)+row('hv_pack_current',t.packCurrent)+row('last_update',t.lastUpdate)+'</div><small>'+t.unknown+'</small>';
  }
  const response=(this.tab===0||this.tab===2)?'<div id="response" hidden><ha-icon icon="mdi:fan"></ha-icon><span></span></div>':'';
- const html='<ha-card><div class="content">'+(this.tab===2?'':'<header><small>AIWAYS U5 · 1.0 β2</small><h2>'+(tabs[this.tab]||'Klimatimer')+'</h2>'+(this.tab===0&&/^klimatisiert$/i.test(v('vehicle_status').trim())?'<span id="climateDuplicate">'+v('vehicle_status')+'</span>':v('vehicle_status'))+'</header>')+response+page+'<p role="status">'+esc(this.note)+'</p></div><nav class="grid">'+tabs.map((t,i)=>b('tab:'+i,t,this.tab===i||(i===2&&this.tab===4))).join('')+'</nav></ha-card>';
+ const html='<ha-card lang="'+t.locale+'"><div class="content">'+(this.tab===2?'':'<header><small>AIWAYS U5 · 1.0 β2</small><h2>'+(tabs[this.tab]||t.timerTitle)+'</h2>'+(this.tab===0&&/^klimatisiert$/i.test(this.state('vehicle_status')?.state?.trim())?'<span id="climateDuplicate">'+v('vehicle_status')+'</span>':v('vehicle_status'))+'</header>')+response+page+'<p role="status">'+esc(this.note)+'</p></div><nav class="grid">'+tabs.map((t,i)=>b('tab:'+i,t,this.tab===i||(i===2&&this.tab===4))).join('')+'</nav></ha-card>';
  if(this.prev===html+this.color){this.refreshClimate?.();this.paintFeedback();return}
  clearInterval(this.clock);this.refreshClimate=null;this.prev=html+this.color;
  const scroll=this.lastTab===this.tab?this.shadowRoot.querySelector('.content')?.scrollTop:0;
@@ -269,13 +281,13 @@ class AiwaysU5 extends HTMLElement {
 }
 const style=`.week{color-scheme:dark}.master,.day{display:flex;align-items:center;gap:12px;justify-content:space-between}
 .master{background:#123733;border-radius:12px;color:#67efda;padding:9px 12px;font-weight:bold;margin-top:8px}
-.day{border-bottom:1px solid #2e3540;padding:5px 10px;min-height:36px;font-size:14px}
+.day{border-bottom:1px solid #2e3540;padding:3px 10px;min-height:36px;box-sizing:border-box;font-size:14px}
 .day span{flex:1}.day:has(input:checked) span{color:#60ebd2}
 .week select,.week input[type=time]{background:linear-gradient(#303846,#1b2029);color:white;border:1px solid #444d5b;padding:6px;border-radius:9px;font:600 15px system-ui;box-shadow:0 2px 3px #0006;box-sizing:border-box}
 .week input[type=time]{width:108px;text-align:center}
 .week input[type=checkbox]{appearance:none;width:43px;height:25px;border-radius:18px;background:#3a424e;margin:0;padding:3px;cursor:pointer;box-shadow:inset 0 2px 5px #0008}
 .week input:checked{background:#009e8e}.week input[type=checkbox]:before{content:'';display:block;width:19px;height:19px;border-radius:100%;background:linear-gradient(white,#c3d0db);box-shadow:0 2px 3px #0007}.week input:checked:before{transform:translateX(18px)}
-.settings{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:10px}.settings label{font-size:12px;color:#abb8c6}.settings select{display:block;width:100%;margin-top:3px}
+.settings input{box-sizing:border-box}.settings{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:10px}.settings label{font-size:12px;color:#abb8c6}.settings select{display:block;width:100%;margin-top:3px}
 
 #response{font-size:13px;font-weight:600;line-height:20px;text-align:center;margin:2px 0}
 #response ha-icon{--mdc-icon-size:17px;margin-right:6px;vertical-align:middle;animation:rotateFan 1.8s linear infinite}
@@ -347,7 +359,17 @@ p[role=status]:empty{display:none}
 if(!customElements.get('u5-climate-card'))customElements.define('u5-climate-card',AiwaysU5);
 
 function mountClimate(card,root){
-root.innerHTML="<style>\n*{box-sizing:border-box}body{margin:0;background:#080a0e;color:#f4f6fb;font:15px system-ui;display:grid;place-items:center;min-height:100svh;--a:#40e1ca;--mut:#abb5c4;color-scheme:dark}main,dialog{background:#101218;border:1px solid #252b34;width:min(100%,450px);border-radius:24px;padding:20px}header,.row,.pair{display:flex;align-items:center;justify-content:space-between;gap:10px}small,label{color:var(--mut);font-size:13px}header small{font-size:11px;letter-spacing:2px}h1{font-size:26px;margin:4px 0 0}#status{background:#11312f;color:var(--a);border-radius:25px;padding:7px 12px;font-size:13px}.temps{margin-top:16px;background:#1a1e26;border-radius:16px;padding:14px 0;display:flex}.temps div{flex:1;text-align:center}.temps div+div{border-left:1px solid #353d49}b{font-size:20px;display:block;margin-top:3px}button{background:#1b2029;border:1px solid #353b46;border-radius:14px;min-height:46px;color:inherit;font:600 14px system-ui;cursor:pointer;touch-action:manipulation}button:disabled,input:disabled{opacity:.42;cursor:default}button:enabled:hover{border-color:var(--a)}button:focus-visible,svg:focus-visible,input:focus-visible{outline:2px solid white}button:active:enabled{transform:scale(.97)}\n.dial{position:relative;max-width:305px;margin:0 auto;background:radial-gradient(ellipse,#16333455,transparent 65%)}#ring{width:100%;display:block;touch-action:none;cursor:grab}#ring text{fill:var(--mut);font-size:12px;text-anchor:middle}.center{position:absolute;inset:37% 0 auto;text-align:center;pointer-events:none}.center output{font-size:46px;letter-spacing:-2px;display:block;font-weight:600}.adjust{position:absolute;bottom:1%;width:100%;display:flex;justify-content:center;gap:12px}.adjust button{font-size:23px;width:54px;border-radius:30px}\n#duration{width:100%;accent-color:var(--a);margin:10px 0 3px;height:24px}#time{color:var(--a);font-weight:bold}.limits{display:flex;justify-content:space-between;font-size:11px;color:var(--mut)}section{border-top:1px solid #282d36;margin-top:16px;padding-top:14px}.pair>*{flex:1}.seat{display:flex;justify-content:center;align-items:center;gap:8px;min-height:56px}.seat svg{width:27px;height:30px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}.seat[aria-pressed=true],#levels button[aria-pressed=true]{color:var(--a);background:#103634;border-color:#00bfa8}.seat .heat{opacity:.25}.seat[aria-pressed=true] .heat{opacity:1;stroke:#ffb36b}#levels{margin-top:8px;gap:6px}#levels button{min-height:40px}.actions{margin-top:18px}.primary{background:var(--a);color:#082522;border:0;flex:1.6}#stop:enabled{color:#ff858b;border-color:#b54a54}footer{text-align:center;color:var(--mut);font-size:12px;margin-top:13px}dialog{color:inherit;width:min(92%,380px)}dialog::backdrop{background:#000a}h2{font-size:21px;margin:0}p{line-height:1.6;white-space:pre-line}#hint{font-size:13px;color:var(--a);text-align:center;margin:10px 0 0}#hint:empty{display:none}@media(max-width:390px){main{padding:14px}.dial{max-width:265px}.center output{font-size:38px}}\nbutton{background:linear-gradient(170deg,#353e4b 0%,#242c37 44%,#191e28 100%);border:1px solid #404957;box-shadow:inset 0 1px 0 #ffffff35,inset 0 -2px 3px #0004,0 3px 0 #090e15,0 6px 9px #0006;transition:transform .12s,box-shadow .12s}\nbutton.primary{background:linear-gradient(170deg,#8fffea,#37dec5 50%,#10af9b);border:1px solid #6bffe9;box-shadow:inset 0 2px 1px #ffffff61,0 3px 0 #08655d,0 6px 12px #0006}\n.seat[aria-pressed=true],#levels button[aria-pressed=true]{background:linear-gradient(#0b2928,#154b45);box-shadow:inset 0 3px 7px #0009,0 1px 0 #ffffff26;transform:translateY(2px);color:#65ffe7}\nbutton:active:enabled,button.primary:active:enabled{transform:translateY(3px);box-shadow:inset 0 3px 7px #0009}\nbutton:disabled{box-shadow:inset 0 1px 2px #0006}\n.adjust button{border-radius:50%;width:46px;background:radial-gradient(ellipse at 38% 0%,#495563,#252d39 57%,#151b23)}\n.temps{background:linear-gradient(165deg,#262d38,#171c24);box-shadow:inset 0 1px 0 #ffffff20,0 3px 7px #0005}\n#knob{filter:drop-shadow(0 3px 3px #000b)}\n#duration{appearance:none;background:transparent;cursor:pointer}\n#duration::-webkit-slider-runnable-track{height:9px;border-radius:8px;background:linear-gradient(to right,#23c8b3 var(--fill,100%),#242d39 0);box-shadow:inset 0 2px 4px #000c,0 1px 0 #ffffff33}\n#duration::-webkit-slider-thumb{appearance:none;margin-top:-7px;width:23px;height:23px;border-radius:50%;background:radial-gradient(circle at 36% 24%,white,#6af5df 30%,#128d82 85%);box-shadow:0 2px 5px #000c}\n#duration::-moz-range-track{height:8px;background:#303846}\n#duration::-moz-range-progress{height:8px;background:#23c8b3}\n#duration::-moz-range-thumb{background:#45dfc9;border-radius:50%;width:20px;height:20px}\n@media(prefers-reduced-motion:reduce){button{transition:none}}\n:host{display:block;--a:#40e1ca;--mut:#abb5c4;color-scheme:dark}main{padding:0;border:0;width:100%}#status{max-width:52%;text-align:center}button{min-width:0}footer{margin-bottom:8px}\nheader h1{font-size:22px;margin:1px 0 0}\n.temps{margin-top:8px;padding:6px 0}\n.temps b{font-size:18px;margin-top:1px}\n.dial{max-width:239px}\n.center output{font-size:34px}\n.adjust{bottom:0}\n.adjust button{min-height:40px;width:40px;font-size:20px}\nsection{margin-top:9px;padding-top:7px}\n#duration{display:block;margin:4px 0 0}\n.seat{min-height:44px}\n.seat svg{height:26px;width:24px}\n#levels{margin-top:5px}\n.actions{margin-top:11px}\n.actions button{min-height:43px}\n#hint,footer#notice{margin:7px 0 0;font-size:12px;line-height:1.3}\n.pair.actions{display:grid;grid-template-columns:1.45fr 1.1fr 1fr;gap:7px;align-items:stretch}\n.actions button{min-width:0;min-height:44px;padding:4px 2px;font-size:clamp(12px,3.55vw,14px);line-height:1.2;white-space:normal}\n#weekBtn{color:#62ebd3}</style><main><header><div><small>AIWAYS U5 \u00b7 1.0 β2</small><h1>Klima</h1></div><div id=\"status\">Bereit</div></header>\n<div class=\"temps\"><div><small>Innenraum</small><b><span id=\"inside\"></span></b></div><div><small>Au\u00dfen</small><b><span id=\"outside\"></span></b></div></div>\n<div class=\"dial\"><svg id=\"ring\" viewBox=\"0 0 300 257\" role=\"slider\" tabindex=\"0\" aria-label=\"Zieltemperatur\" aria-valuemin=\"16\" aria-valuemax=\"32\">\n\n<g id=\"ticks\"></g><path d=\"M75.75 224.25 A105 105 0 1 1 224.25 224.25\" fill=\"none\" stroke=\"#29303b\" stroke-width=\"10\" stroke-linecap=\"round\"/><g id=\"arc\" fill=\"none\" stroke-width=\"10\"></g><circle id=\"knob\" r=\"10\" fill=\"white\" stroke=\"#16bca8\" stroke-width=\"4\"/><text x=\"54\" y=\"249\">16\u00b0</text><text x=\"246\" y=\"249\">32\u00b0</text></svg>\n<div class=\"center\"><small>Zieltemperatur</small><output id=\"temp\"></output></div><div class=\"adjust\"><button id=\"minus\" aria-label=\"Ein Grad weniger\">\u2212</button><button id=\"plus\" aria-label=\"Ein Grad mehr\">+</button></div></div>\n<section><div class=\"row\"><label for=\"duration\">Laufzeit</label><output id=\"time\"></output></div><input type=\"range\" min=\"1\" max=\"10\" value=\"10\" id=\"duration\"><div class=\"limits\"><span>1 min</span><span>10 min</span></div></section>\n<section><div class=\"pair\"><button class=\"seat\" id=\"driver\">Fahrer</button><button class=\"seat\" id=\"passenger\">Beifahrer</button></div><div class=\"row\" style=\"margin-top:8px\"><small>Sitzheizung \u00b7 gemeinsame Stufe</small></div><div class=\"pair\" id=\"levels\"><button>Aus</button><button>1</button><button>2</button><button>3</button></div></section>\n<div class=\"pair actions\"><button class=\"primary\" id=\"start\">Klima starten</button><button id=\"weekBtn\">Timer</button><button id=\"stop\">Stopp</button></div><div id=\"hint\" role=\"status\"></div><footer id=\"notice\"></footer></main>";
+const t=card.text;
+root.innerHTML="<style>\n*{box-sizing:border-box}body{margin:0;background:#080a0e;color:#f4f6fb;font:15px system-ui;display:grid;place-items:center;min-height:100svh;--a:#40e1ca;--mut:#abb5c4;color-scheme:dark}main,dialog{background:#101218;border:1px solid #252b34;width:min(100%,450px);border-radius:24px;padding:20px}header,.row,.pair{display:flex;align-items:center;justify-content:space-between;gap:10px}small,label{color:var(--mut);font-size:13px}header small{font-size:11px;letter-spacing:2px}h1{font-size:26px;margin:4px 0 0}#status{background:#11312f;color:var(--a);border-radius:25px;padding:7px 12px;font-size:13px}.temps{margin-top:16px;background:#1a1e26;border-radius:16px;padding:14px 0;display:flex}.temps div{flex:1;text-align:center}.temps div+div{border-left:1px solid #353d49}b{font-size:20px;display:block;margin-top:3px}button{background:#1b2029;border:1px solid #353b46;border-radius:14px;min-height:46px;color:inherit;font:600 14px system-ui;cursor:pointer;touch-action:manipulation}button:disabled,input:disabled{opacity:.42;cursor:default}button:enabled:hover{border-color:var(--a)}button:focus-visible,svg:focus-visible,input:focus-visible{outline:2px solid white}button:active:enabled{transform:scale(.97)}\n.dial{position:relative;max-width:305px;margin:0 auto;background:radial-gradient(ellipse,#16333455,transparent 65%)}#ring{width:100%;display:block;touch-action:none;cursor:grab}#ring text{fill:var(--mut);font-size:12px;text-anchor:middle}.center{position:absolute;inset:37% 0 auto;text-align:center;pointer-events:none}.center output{font-size:46px;letter-spacing:-2px;display:block;font-weight:600}.adjust{position:absolute;bottom:1%;width:100%;display:flex;justify-content:center;gap:12px}.adjust button{font-size:23px;width:54px;border-radius:30px}\n#duration{width:100%;accent-color:var(--a);margin:10px 0 3px;height:24px}#time{color:var(--a);font-weight:bold}.limits{display:flex;justify-content:space-between;font-size:11px;color:var(--mut)}section{border-top:1px solid #282d36;margin-top:16px;padding-top:14px}.pair>*{flex:1}.seat{display:flex;justify-content:center;align-items:center;gap:8px;min-height:56px}.seat svg{width:27px;height:30px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}.seat[aria-pressed=true],#levels button[aria-pressed=true]{color:var(--a);background:#103634;border-color:#00bfa8}.seat .heat{opacity:.25}.seat[aria-pressed=true] .heat{opacity:1;stroke:#ffb36b}#levels{margin-top:8px;gap:6px}#levels button{min-height:40px}.actions{margin-top:18px}.primary{background:var(--a);color:#082522;border:0;flex:1.6}#stop:enabled{color:#ff858b;border-color:#b54a54}footer{text-align:center;color:var(--mut);font-size:12px;margin-top:13px}dialog{color:inherit;width:min(92%,380px)}dialog::backdrop{background:#000a}h2{font-size:21px;margin:0}p{line-height:1.6;white-space:pre-line}#hint{font-size:13px;color:var(--a);text-align:center;margin:10px 0 0}#hint:empty{display:none}@media(max-width:390px){main{padding:14px}.dial{max-width:265px}.center output{font-size:38px}}\nbutton{background:linear-gradient(170deg,#353e4b 0%,#242c37 44%,#191e28 100%);border:1px solid #404957;box-shadow:inset 0 1px 0 #ffffff35,inset 0 -2px 3px #0004,0 3px 0 #090e15,0 6px 9px #0006;transition:transform .12s,box-shadow .12s}\nbutton.primary{background:linear-gradient(170deg,#8fffea,#37dec5 50%,#10af9b);border:1px solid #6bffe9;box-shadow:inset 0 2px 1px #ffffff61,0 3px 0 #08655d,0 6px 12px #0006}\n.seat[aria-pressed=true],#levels button[aria-pressed=true]{background:linear-gradient(#0b2928,#154b45);box-shadow:inset 0 3px 7px #0009,0 1px 0 #ffffff26;transform:translateY(2px);color:#65ffe7}\nbutton:active:enabled,button.primary:active:enabled{transform:translateY(3px);box-shadow:inset 0 3px 7px #0009}\nbutton:disabled{box-shadow:inset 0 1px 2px #0006}\n.adjust button{border-radius:50%;width:46px;background:radial-gradient(ellipse at 38% 0%,#495563,#252d39 57%,#151b23)}\n.temps{background:linear-gradient(165deg,#262d38,#171c24);box-shadow:inset 0 1px 0 #ffffff20,0 3px 7px #0005}\n#knob{filter:drop-shadow(0 3px 3px #000b)}\n#duration{appearance:none;background:transparent;cursor:pointer}\n#duration::-webkit-slider-runnable-track{height:9px;border-radius:8px;background:linear-gradient(to right,#23c8b3 var(--fill,100%),#242d39 0);box-shadow:inset 0 2px 4px #000c,0 1px 0 #ffffff33}\n#duration::-webkit-slider-thumb{appearance:none;margin-top:-7px;width:23px;height:23px;border-radius:50%;background:radial-gradient(circle at 36% 24%,white,#6af5df 30%,#128d82 85%);box-shadow:0 2px 5px #000c}\n#duration::-moz-range-track{height:8px;background:#303846}\n#duration::-moz-range-progress{height:8px;background:#23c8b3}\n#duration::-moz-range-thumb{background:#45dfc9;border-radius:50%;width:20px;height:20px}\n@media(prefers-reduced-motion:reduce){button{transition:none}}\n:host{display:block;--a:#40e1ca;--mut:#abb5c4;color-scheme:dark}main{padding:0;border:0;width:100%}#status{max-width:52%;text-align:center}button{min-width:0}footer{margin-bottom:8px}\nheader h1{font-size:22px;margin:1px 0 0}\n.temps{margin-top:8px;padding:6px 0}\n.temps b{font-size:18px;margin-top:1px}\n.dial{max-width:239px}\n.center output{font-size:34px}\n.adjust{bottom:0}\n.adjust button{min-height:40px;width:40px;font-size:20px}\nsection{margin-top:9px;padding-top:7px}\n#duration{display:block;margin:4px 0 0}\n.seat{min-height:44px}\n.seat svg{height:26px;width:24px}\n#levels{margin-top:5px}\n.actions{margin-top:11px}\n.actions button{min-height:43px}\n#hint,footer#notice{margin:7px 0 0;font-size:12px;line-height:1.3}\n.pair.actions{display:grid;grid-template-columns:1.45fr 1.1fr 1fr;gap:7px;align-items:stretch}\n.actions button{min-width:0;min-height:44px;padding:4px 2px;font-size:clamp(12px,3.55vw,14px);line-height:1.2;white-space:normal}\n#weekBtn{color:#62ebd3}</style>" + `
+<main><header><div><small>AIWAYS U5 · 1.0 β2</small><h1>${t.tabs[2]}</h1></div><div id="status">${t.ready}</div></header>
+<div class="temps"><div><small>${t.inside}</small><b><span id="inside"></span></b></div><div><small>${t.outside}</small><b><span id="outside"></span></b></div></div>
+<div class="dial"><svg id="ring" viewBox="0 0 300 257" role="slider" tabindex="0" aria-label="${t.target}" aria-valuemin="16" aria-valuemax="32">
+
+<g id="ticks"></g><path d="M75.75 224.25 A105 105 0 1 1 224.25 224.25" fill="none" stroke="#29303b" stroke-width="10" stroke-linecap="round"/><g id="arc" fill="none" stroke-width="10"></g><circle id="knob" r="10" fill="white" stroke="#16bca8" stroke-width="4"/><text x="54" y="249">16°</text><text x="246" y="249">32°</text></svg>
+<div class="center"><small>${t.target}</small><output id="temp"></output></div><div class="adjust"><button id="minus" aria-label="${t.decrease}">−</button><button id="plus" aria-label="${t.increase}">+</button></div></div>
+<section><div class="row"><label for="duration">${t.duration}</label><output id="time"></output></div><input type="range" min="1" max="10" value="10" id="duration"><div class="limits"><span>1 min</span><span>10 min</span></div></section>
+<section><div class="pair"><button class="seat" id="driver">${t.seats[1]}</button><button class="seat" id="passenger">${t.seats[2]}</button></div><div class="row" style="margin-top:8px"><small>${t.sharedLevel}</small></div><div class="pair" id="levels"><button>${t.off}</button><button>1</button><button>2</button><button>3</button></div></section>
+<div class="pair actions"><button class="primary" id="start">${t.startClimate}</button><button id="weekBtn">${t.timer}</button><button id="stop">${t.stop}</button></div><div id="hint" role="status"></div><footer id="notice"></footer></main>`;
 
 const $=id=>root.getElementById(id),ring=$('ring'),seats=[$('driver'),$('passenger')],levels=[...$('levels').children];
 let temp=card.temp,level=card.seat,chosen=card.chosen.slice(),until=false;
@@ -358,13 +380,13 @@ const point=(i,r)=>{const a=(135+i*270/16)*Math.PI/180;return [150+r*Math.cos(a)
 for(let i=0;i<=16;i++){const [x,y]=point(i,119),[u,v]=point(i,i%4?124:130);$('ticks').innerHTML+=`<line x1="${x}" y1="${y}" x2="${u}" y2="${v}" stroke="#23c8b3" stroke-width="2"/>`}
 $('weekBtn').onclick=()=>card.openTimer();
 function render(){
- $('weekBtn').textContent=String(card.planRaw()).startsWith('[1,')?'Timer · Ein':'Timer';
+ $('weekBtn').textContent=String(card.planRaw()).startsWith('[1,')?t.timerOn:t.timer;
 
  card.temp=temp;card.seat=level;card.chosen=chosen.slice();card.minutes=Number($('duration').value);
  const state=card.state('precon_status')?.state;
  until=card.busy||state==='laeuft';
  for(const [id,key] of [['inside','cabin_temp'],['outside','outside_temp'],['status','precon_status']])$(id).innerHTML=card.val(key);
- $('notice').textContent=card.cfg.controls===true?(card.ready()?(level&&chosen.some(Boolean)?'Befehle erst nach Bestätigung':'Zum Start Sitz und Heizstufe 1–3 wählen.'):'Start gesperrt · Klimastatus muss „Bereit“ sein.'):'Nur Anzeige · Fernsteuerung deaktiviert';
+ $('notice').textContent=card.cfg.controls===true?(card.ready()?(level&&chosen.some(Boolean)?t.confirmFirst:t.startHint):t.blocked):t.readOnly;
  $('temp').textContent=temp+' °C';ring.setAttribute('aria-valuenow',temp);ring.setAttribute('aria-disabled',!!until);
  const [x,y]=point(temp-16,105);$('knob').setAttribute('cx',x);$('knob').setAttribute('cy',y);$('knob').setAttribute('stroke',tone(temp));
  $('arc').innerHTML=Array.from({length:temp-16},(_,i)=>{
