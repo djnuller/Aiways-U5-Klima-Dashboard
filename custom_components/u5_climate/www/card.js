@@ -20,6 +20,8 @@ function textDirection(language) {
    (['he', 'ar', 'fa', 'ur'].includes(language) ? 'rtl' : 'ltr');
 }
 
+const weekdays = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+
 class AiwaysU5 extends HTMLElement {
  static getStubConfig(hass){
   const found=Object.values(hass.states).filter(x=>x.attributes?.u5_prefix);
@@ -98,8 +100,17 @@ class AiwaysU5 extends HTMLElement {
   const select=(i,name,opts)=>'<label>'+name+'<select data-index="'+i+'">'+opts.map(([n,v])=>'<option value="'+n+'" '+(n===p[i]?'selected':'')+'>'+v+'</option>').join('')+'</select></label>';
   const list=(a,b,u)=>Array.from({length:b-a+1},(_,i)=>[a+i,(a+i)+u]);
   const missing=this.planRaw()==null||this.planRaw()==='unavailable';
+  // Rotate only the visible rows. Plan slots 5–11 always mean Monday–Sunday.
+  const first = Math.max(0, weekdays.indexOf(this.h.locale?.first_weekday));
+  const rows = t.days.map((_, offset) => {
+   const day = (first + offset) % 7;
+   const name = t.days[day], index = day + 5;
+   return '<div class="day"><span>'+name+'</span><input aria-label="'+name+' '+t.startTime+
+    '" type="time" required step="60" data-index="'+index+'" value="'+p[index].slice(1)+'">'+
+    check(index,name+' '+t.enabled)+'</div>';
+  }).join('');
   return '<section class="week"><div class="master">'+t.enable+check(0,t.enable)+'</div><small>'+t.localTime+' · '+esc(timerLabel(t,this.timerSensor()?.state||'—'))+'</small>'+
-   t.days.map((d,i)=>'<div class="day"><span>'+d+'</span><input aria-label="'+d+' '+t.startTime+'" type="time" required step="60" data-index="'+(i+5)+'" value="'+p[i+5].slice(1)+'">'+check(i+5,d+' '+t.enabled)+'</div>').join('')+
+   rows+
    '<div class="settings">'+select(1,t.temperature,list(16,32,' °C'))+select(2,t.duration,list(1,10,' '+t.minute))+select(4,t.seatHeat,t.seats.map((name,i)=>[i,name]))+select(3,t.level,[[0,t.off],...list(1,3,'')])+'</div>'+
    '<small>'+(missing?t.missing:this.cfg.controls!==true?t.disabledPlan:t.planHint)+'</small>'+
    '<div class="grid"><button data-a="tab:2">'+t.back+'</button><button class="active" data-a="saveplan" '+(missing||this.saving?'disabled':'')+'>'+t.save+'</button></div></section>'

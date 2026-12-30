@@ -118,6 +118,33 @@ async function run() {
     assert.deepEqual(calls.at(-1), ['u5_climate', 'save_plan', {prefix: 'demo', plan, previous: plan}]);
   }
   assert.equal(calls.length, 7);
+  for (const [first_weekday, firstSlot] of [['sunday', 11], ['saturday', 10], ['monday', 5], ['language', 5]]) {
+    card.hass = {...hass, locale: {language: 'he', first_weekday}};
+    const rows = card.shadowRoot.innerHTML.split('<div class="day">').slice(1);
+    assert.equal(rows.length, 7);
+    rows.forEach((row, offset) => {
+      const day = (firstSlot - 5 + offset) % 7;
+      const slot = day + 5;
+      assert(row.startsWith('<span>' + messages.he.days[day] + '</span>'));
+      const inputs = row.split('</div>')[0];
+      assert.equal(inputs.split('data-index="' + slot + '"').length - 1, 2);
+      assert(inputs.includes('value="' + plan[slot].slice(1) + '"'));
+    });
+    await card.savePlan();
+    assert.deepEqual(calls.at(-1)[2], {prefix: 'demo', plan, previous: plan});
+  }
+  card.hass = {...hass, locale: {language: 'he', first_weekday: 'sunday'}};
+  const firstTime = card.shadowRoot.innerHTML.match(/type="time"[^>]+data-index="(\d+)"/);
+  const event = new Event('change');
+  Object.defineProperty(event, 'target', {
+    value: {type: 'time', dataset: {index: firstTime[1]}, value: '10:45'}
+  });
+  card.shadowRoot.dispatchEvent(event);
+  await card.savePlan();
+  const edited = plan.slice();
+  edited[11] = '110:45';
+  assert.deepEqual(calls.at(-1)[2], {prefix: 'demo', plan: edited, previous: plan});
+
   card.hass = {...hass, language: 'da'};
   hass.states['sensor.demo_precon_status'].state = 'laeuft';
   assert(!card.ready());
