@@ -1,0 +1,81 @@
+const assert = require('node:assert/strict');
+const {messages, strings, timerLabel} = require('../custom_components/u5_climate/www/translations.js');
+const en = require('../custom_components/u5_climate/translations/en.json');
+const da = require('../custom_components/u5_climate/translations/da.json');
+
+function structure(value) {
+  if (typeof value === 'string') {
+    assert(value.trim());
+    return (value.match(/{\w+}/g) || []).sort();
+  }
+  if (Array.isArray(value)) return value.map(structure);
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, structure(v)]));
+}
+
+assert.deepEqual(structure(da), structure(en));
+for (const text of Object.values(messages)) {
+  assert.deepEqual(structure(text), structure(messages.en));
+}
+assert.equal(strings({language: 'da-DK'}), messages.da);
+assert.equal(strings({language: 'de', locale: {language: 'da'}}), messages.da);
+assert.equal(strings({language: 'fr'}), messages.en);
+assert.equal(strings({}), messages.de);
+assert.equal(timerLabel(messages.da, '2026-03-04 07:10 · Start bestätigt'), '2026-03-04 07:10 · Start bekræftet');
+assert.equal(timerLabel(messages.da, 'Fehler · ADC-42'), 'Fejl · ADC-42');
+
+global.HTMLElement = class {
+  attachShadow() {
+    this.shadowRoot = Object.assign(new EventTarget(), {
+      querySelector: () => null,
+      querySelectorAll: () => []
+    });
+  }
+};
+global.customElements = {get: () => null, define: (_, Card) => { global.Card = Card; }};
+global.window = {};
+require('../custom_components/u5_climate/www/card.js');
+
+async function run() {
+  const calls = [];
+  const plan = [1, 22, 5, 2, 3, '107:15', ...Array(5).fill('007:00'), '109:30'];
+  const hass = {
+    states: {
+      timer: {state: 'Aktiv', attributes: {u5_prefix: 'demo', plan}},
+      'sensor.demo_precon_status': {state: 'bereit'},
+      'sensor.demo_vehicle_status': {state: 'Parken'}
+    },
+    services: {adc: {precon_start: {}}},
+    callService: async (...args) => calls.push(args)
+  };
+  const card = new Card();
+  card.setConfig({prefix: 'demo', controls: true});
+  card.hass = hass;
+  card.openTimer();
+  const cases = [
+    ['da-DK', 'mandag', 'søndag', 'Gem', 'Klar', 'Begge'],
+    ['en-GB', 'Monday', 'Sunday', 'Save', 'Ready', 'Both'],
+    ['de-AT', 'Montag', 'Sonntag', 'Speichern', 'Bereit', 'Beide']
+  ];
+  for (const [language, first, last, save, ready, seats] of cases) {
+    card.hass = {...hass, language};
+    const html = card.shadowRoot.innerHTML;
+    assert(html.includes('>'+first+'</span><input aria-label="'+first+' '));
+    assert(html.includes('>'+last+'</span><input aria-label="'+last+' '));
+    assert(html.includes('>'+save+'</button>'));
+    assert.equal(card.val('precon_status'), ready);
+    assert(card.ready());
+    let confirmation;
+    window.confirm = text => { confirmation = text; return true; };
+    await card.savePlan();
+    assert(confirmation.includes(seats));
+    assert.deepEqual(calls.at(-1), ['u5_climate', 'save_plan', {prefix: 'demo', plan, previous: plan}]);
+  }
+  assert.equal(calls.length, 3);
+  card.hass = {...hass, language: 'da'};
+  hass.states['sensor.demo_precon_status'].state = 'laeuft';
+  assert(!card.ready());
+  assert.equal(card.feedback().text, 'Klimaanlægget kører');
+  assert(card.feedback().showsRunning);
+  card.disconnectedCallback();
+}
+run().catch(error => { console.error(error); process.exitCode = 1; });
