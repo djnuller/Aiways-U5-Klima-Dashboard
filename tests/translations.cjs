@@ -13,12 +13,15 @@ function structure(value) {
 }
 
 assert.deepEqual(structure(da), structure(en));
+for(const lang of ['nl','fr','he','sl','de']){
+  assert.deepEqual(structure(require('../custom_components/u5_climate/translations/'+lang+'.json')),structure(en));
+}
 for (const text of Object.values(messages)) {
   assert.deepEqual(structure(text), structure(messages.en));
 }
 assert.equal(strings({language: 'da-DK'}), messages.da);
 assert.equal(strings({language: 'de', locale: {language: 'da'}}), messages.da);
-assert.equal(strings({language: 'fr'}), messages.en);
+assert.equal(strings({language: 'it'}), messages.en);
 assert.equal(strings({}), messages.de);
 assert.equal(timerLabel(messages.da, '2026-03-04 07:10 · Start bestätigt'), '2026-03-04 07:10 · Start bekræftet');
 assert.equal(timerLabel(messages.da, 'Fehler · ADC-42'), 'Fejl · ADC-42');
@@ -52,6 +55,10 @@ async function run() {
   card.hass = hass;
   card.openTimer();
   const cases = [
+    ['nl-NL','maandag','zondag','Opslaan','Gereed','Beide'],
+    ['fr-FR','lundi','dimanche','Enregistrer','Prêt','Les deux'],
+    ['he-IL','יום שני','יום ראשון','שמירה','מוכן','שניהם'],
+    ['sl-SI','ponedeljek','nedelja','Shrani','Pripravljeno','Oba'],
     ['da-DK', 'mandag', 'søndag', 'Gem', 'Klar', 'Begge'],
     ['en-GB', 'Monday', 'Sunday', 'Save', 'Ready', 'Both'],
     ['de-AT', 'Montag', 'Sonntag', 'Speichern', 'Bereit', 'Beide']
@@ -59,6 +66,7 @@ async function run() {
   for (const [language, first, last, save, ready, seats] of cases) {
     card.hass = {...hass, language};
     const html = card.shadowRoot.innerHTML;
+    assert(html.includes('dir="'+(language==='he-IL'?'rtl':'ltr')+'"'));
     assert(html.includes('>'+first+'</span><input aria-label="'+first+' '));
     assert(html.includes('>'+last+'</span><input aria-label="'+last+' '));
     assert(html.includes('>'+save+'</button>'));
@@ -70,7 +78,7 @@ async function run() {
     assert(confirmation.includes(seats));
     assert.deepEqual(calls.at(-1), ['u5_climate', 'save_plan', {prefix: 'demo', plan, previous: plan}]);
   }
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 7);
   card.hass = {...hass, language: 'da'};
   hass.states['sensor.demo_precon_status'].state = 'laeuft';
   assert(!card.ready());

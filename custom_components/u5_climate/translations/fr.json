@@ -1,0 +1,17 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Sélectionner un Aiways U5",
+        "description": "Désactivez d’abord l’ancien minuteur. Le nouveau programme hebdomadaire est désactivé par défaut.",
+        "data": {
+          "prefix": "Véhicule ADC"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Ce véhicule est déjà configuré.",
+      "no_vehicle": "Aucun capteur ADC correspondant. Vérifiez l’appairage et les identifiants des entités."
+    }
+  }
+}

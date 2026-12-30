@@ -1,8 +1,12 @@
 # Aiways U5 Klima & Dashboard
 
-[Deutsch](#deutsch) · [English](#english) · [Beta 2](https://github.com/dvbhannes/Aiways-U5-Klima-Dashboard/releases/tag/v1.0.0-beta.2) · [Issues](https://github.com/dvbhannes/Aiways-U5-Klima-Dashboard/issues)
+[Deutsch](#deutsch) · [English](#english) · [Beta 3](https://github.com/dvbhannes/Aiways-U5-Klima-Dashboard/releases/tag/v1.0.0-beta.3) · [Issues](https://github.com/dvbhannes/Aiways-U5-Klima-Dashboard/issues)
 
 ## Deutsch
+
+**Sprachen in Beta 3** · Die Karte verwendet die Sprache des Home-Assistant-Profils. Unterstützt werden Deutsch, Englisch, Dänisch, Niederländisch, Französisch, Hebräisch und Slowenisch. Bei einer nicht unterstützten Sprache erscheint die Karte auf Englisch. Die Menübezeichnungen in dieser Anleitung sind deutsch. Push-Meldungen und gespeicherte Sensorzustände bleiben unverändert.
+
+**Update von Beta 2** · Nach dem Update Home Assistant neu starten. Die vorhandene Ressource unter Dashboards auf `/u5_climate/card.js?v=1.0.0-beta.3` ändern und den Browser neu laden. Keine zweite Ressource anlegen. Die Karte lädt `translations.js` selbst.
 
 Diese inoffizielle Erweiterung für Home Assistant zeigt den Zustand Deines Aiways U5 und steuert die Vorklimatisierung. **Die ADC-Integration der Aiways Drivers Community muss bereits installiert und mit dem Fahrzeug gekoppelt sein.** ADC übernimmt die Kommunikation mit dem Auto.
 
@@ -36,7 +40,7 @@ Erstelle vor dem Test ein Backup. Wenn Du von der Karte V5.9.4 mit Timer V3 wech
 2. Füge unter **Einstellungen → Dashboards → ⋮ → Ressourcen** einmalig dieses **JavaScript-Modul** hinzu. Lade die Seite anschließend neu.
 
    ```text
-   /u5_climate/card.js?v=1.0.0-beta.2
+   /u5_climate/card.js?v=1.0.0-beta.3
    ```
 
 3. Erstelle unter **Dashboards** ein leeres Dashboard namens **Aiways U5 Test**. Öffne es und wähle **Bearbeiten → Karte hinzufügen → Manuell**.
@@ -50,7 +54,12 @@ Erstelle vor dem Test ein Backup. Wenn Du von der Karte V5.9.4 mit Timer V3 wech
    local_images: false
    ```
 
-5. Prüfe Fahrzeug und Messwerte. Für echte Fahrzeugbefehle ändere anschließend `controls` auf `true`. Zum Speichern von Wochenplan und Batteriewarnungen brauchst Du Administratorrechte.
+5. Speichere die Karte und prüfe, ob Fahrzeug und Messwerte stimmen. Zum Speichern von Wochenplan und Batteriewarnungen brauchst Du Administratorrechte.
+
+> [!IMPORTANT]
+> **Warum sind „Licht“ und „Status abrufen“ grau?** Die Fernsteuerung ist standardmäßig ausgeschaltet (`controls: false`). Die Karte zeigt weiterhin Fahrzeugdaten an. Du kannst über diese Karte weder ein Lichtsignal auslösen noch den Status manuell abrufen, die Klimatisierung starten oder stoppen. Auch das Aktivieren des Wochenplans ist gesperrt.
+>
+> **Fernsteuerung einschalten** – Öffne die gewünschte Karte im Bearbeitungsmodus, ersetze im YAML `controls: false` durch `controls: true` und speichere. Die Karte kann jetzt echte Befehle an Dein Fahrzeug senden. Bleibt „Licht“ grau, prüfe unter **Entwicklerwerkzeuge → Aktionen**, ob `adc.body_command` verfügbar ist. Für „Status abrufen“ ist `adc.status` erforderlich.
 
 > **Beide Dashboards greifen auf dasselbe Fahrzeug zu.** Ein Testdashboard ist keine Simulation. Ein gespeicherter Wochenplan läuft auch bei geschlossenem Dashboard weiter. Das Entfernen der Karte oder `controls: false` schaltet ihn nicht aus.
 
@@ -58,7 +67,7 @@ Erstelle vor dem Test ein Backup. Wenn Du von der Karte V5.9.4 mit Timer V3 wech
 
 Öffne **Klima → Timer**. Aktiviere die gewünschten Wochentage und wähle je eine Startzeit in der Ortszeit von Home Assistant. Temperatur (16–32 °C), Laufzeit (1–10 Minuten), Sitzauswahl und Heizstufe (1–3) gelten für alle aktiven Tage. Schalte **Timer aktivieren** ein und speichere.
 
-- Beta 2 verlangt für den manuellen und den geplanten Start mindestens einen Sitz und eine Heizstufe. Die Sitzheizung wird dabei eingeschaltet.
+- Beta 3 verlangt für den manuellen und den geplanten Start mindestens einen Sitz und eine Heizstufe. Die Sitzheizung wird dabei eingeschaltet.
 - 30 Sekunden vorher fragt die Integration den Fahrzeugstatus ab. Zur Startzeit muss der ADC-Klimastatus `bereit` sein. Verpasste Starts werden nicht nachgeholt. Eine andere Uhrzeit am selben Tag ist möglich.
 - Der Sensor **U5 Timer …** zeigt das letzte Ergebnis. Den aktuellen Betrieb erkennst Du an `precon_status` mit dem Wert `laeuft`. Eine fehlende Bestätigung schließt einen laufenden Vorgang nicht aus.
 - Zum Abschalten **Timer aktivieren** ausschalten und speichern. Eine laufende Klimatisierung bei Bedarf separat über **Stopp** beenden.
@@ -93,7 +102,11 @@ Die Karte enthält schematische Grafiken. Für eigene Bilder lege acht WebP-Date
 
 ## English
 
-This unofficial Home Assistant integration displays vehicle data and controls preconditioning for the Aiways U5. **Install the Aiways Drivers Community integration (ADC) and pair your vehicle first.** ADC handles communication with the car. The dashboard labels are in German.
+**Languages in Beta 3** · The card follows your Home Assistant profile language. It supports German, English, Danish, Dutch, French, Hebrew and Slovenian. Unsupported languages fall back to English. German menu labels in this guide refer to the original interface. Push notifications and stored sensor states remain unchanged.
+
+**Upgrading from Beta 2** · Restart Home Assistant after updating. Change the existing dashboard resource to `/u5_climate/card.js?v=1.0.0-beta.3` and refresh the browser. The card imports `translations.js` automatically. Do not register a second resource.
+
+This unofficial Home Assistant integration displays vehicle data and controls preconditioning for the Aiways U5. **Install the Aiways Drivers Community integration (ADC) and pair your vehicle first.** ADC handles communication with the car.
 
 | View | Features |
 | --- | --- |
@@ -125,7 +138,7 @@ Back up Home Assistant first. If you use card V5.9.4 with timer V3, record your 
 2. Under **Settings → Dashboards → ⋮ → Resources**, register the following **JavaScript module** once. Reload the page.
 
    ```text
-   /u5_climate/card.js?v=1.0.0-beta.2
+   /u5_climate/card.js?v=1.0.0-beta.3
    ```
 
 3. Create a blank dashboard named **Aiways U5 Test**. Open it and choose **Edit → Add card → Manual**.
@@ -139,7 +152,12 @@ Back up Home Assistant first. If you use card V5.9.4 with timer V3, record your 
    local_images: false
    ```
 
-5. Check the vehicle and its readings. Set `controls: true` when you want to send real commands. Saving a schedule or battery alert settings requires administrator privileges.
+5. Save the card and check the vehicle and its readings. Saving a schedule or battery alert settings requires administrator privileges.
+
+> [!IMPORTANT]
+> **Why are “Licht” (flash lights) and “Status abrufen” (refresh status) greyed out?** Remote control is off by default (`controls: false`). The card still displays vehicle data. You cannot use this card to flash the lights, request a status update, start or stop preconditioning, or enable a weekly schedule.
+>
+> **Enable remote control** – Edit the card you want to use, replace `controls: false` with `controls: true` in its YAML and save. The card can now send real commands to your vehicle. If “Licht” stays greyed out, check **Developer tools → Actions** for `adc.body_command`. “Status abrufen” requires `adc.status`.
 
 > **Both dashboards use the same car.** A test dashboard still controls real hardware. A saved schedule runs even when the dashboard is closed. Removing the card or setting `controls: false` leaves the schedule active.
 
@@ -147,7 +165,7 @@ Back up Home Assistant first. If you use card V5.9.4 with timer V3, record your 
 
 Open **Klima → Timer**. Enable the days you need and select one start time per day using Home Assistant local time. Temperature (16–32 °C), duration (1–10 minutes), seat selection and heating level (1–3) apply to all enabled days. Switch on **Timer aktivieren** and save with **Speichern**.
 
-- Beta 2 requires at least one seat and a heating level for both manual and scheduled starts. This turns on the selected seat heater.
+- Beta 3 requires at least one seat and a heating level for both manual and scheduled starts. This turns on the selected seat heater.
 - The integration requests vehicle status 30 seconds before the scheduled start. The ADC climate status must be `bereit` (ready) at the scheduled time. Missed starts are skipped. You can schedule a different time on the same day.
 - The **U5 Timer …** sensor shows the last outcome. Check `precon_status` for `laeuft` (running) to see current operation. A missing confirmation does not rule out an active session.
 - To disable the schedule, turn off **Timer aktivieren** and save. Use **Stopp** separately to end an active session if needed.
@@ -178,7 +196,7 @@ The card includes schematic graphics. To use your own images, place eight WebP f
 
 ### Tests · Python 3 & Node.js
 
-Lokale Tests mit simulierten Zuständen ohne Fahrzeugzugriff.  
+Lokale Tests mit simulierten Zuständen ohne Fahrzeugzugriff.<br>
 Local tests use simulated states and send no commands to the vehicle.
 
 ```sh
@@ -186,6 +204,9 @@ python3 -m unittest discover -s tests
 node tests/gate.cjs
 node tests/week.cjs
 node tests/battery.cjs
+node tests/translations.cjs
 ```
 
 [Deutsch](#deutsch) · [English](#english)
+
+Thanks to [@djnuller](https://github.com/djnuller) for the Danish translation and the multilingual dashboard in [PR #1](https://github.com/dvbhannes/Aiways-U5-Klima-Dashboard/pull/1).

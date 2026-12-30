@@ -1,0 +1,17 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Izberite Aiways U5",
+        "description": "Najprej izklopite stari časovnik. Novi tedenski urnik je privzeto izklopljen.",
+        "data": {
+          "prefix": "Vozilo ADC"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Vozilo je že nastavljeno.",
+      "no_vehicle": "Ni ustreznih tipal ADC. Preverite seznanitev in ID-je entitet."
+    }
+  }
+}

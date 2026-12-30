@@ -1,0 +1,17 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Aiways U5 selecteren",
+        "description": "Schakel eerst de oude timer uit. Het nieuwe weekschema is standaard uitgeschakeld.",
+        "data": {
+          "prefix": "ADC-voertuig"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Voertuig al ingesteld.",
+      "no_vehicle": "Geen passende ADC-sensoren gevonden. Controleer de koppeling en de entiteits-ID’s."
+    }
+  }
+}
