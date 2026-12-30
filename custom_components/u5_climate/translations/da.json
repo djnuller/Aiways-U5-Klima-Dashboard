@@ -1,0 +1,17 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Vælg Aiways U5",
+        "description": "Slå først den tidligere timer fra. Den nye ugeplan er som udgangspunkt slået fra.",
+        "data": {
+          "prefix": "Køretøj i ADC"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Køretøjet er allerede konfigureret.",
+      "no_vehicle": "Der blev ikke fundet nogen matchende ADC-sensorer. Tjek parringen og entitets-id'erne."
+    }
+  }
+}
